@@ -18,7 +18,7 @@ Commit to `main`; the same workflow runs.
 They appear in filters, popups and the table automatically. Dates must be YYYY-MM-DD to get a date range.
 
 ## Map locations
-Latitude/longitude columns are used if present (names are set in `src/config.ts`). Otherwise City and State are looked up with OpenStreetMap Nominatim during deploy. Cities new to a previewed file are not mapped until deployed.
+`Gym Latitude` and `Gym Longitude` locate each meet. If those are empty, `Gym Location Coordinates` is parsed; otherwise City and State are looked up with OpenStreetMap Nominatim during deploy. A `Bookstore Location Coordinates (in meet city)` value such as `Bookworks (35.138105, -106.668426)` adds a bookstore marker. Meets with bookstores use a distinct marker color; selecting one shows separate gym and bookstore markers. Cities new to a previewed file are not mapped until deployed.
 
 ## Run locally
 `npm install`, `npm run geocode`, `npm run dev`
