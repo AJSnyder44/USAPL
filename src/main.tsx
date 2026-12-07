@@ -1,0 +1,75 @@
+import {useEffect,useMemo,useState,useDeferredValue} from 'react';
+import {createRoot} from 'react-dom/client';
+import Papa from 'papaparse';
+import {parse,apply,type Data,type Filter,type Column} from './data';
+import MapView from './MapView';
+import './index.css';
+type Cache=Record<string,[number,number]>;
+const getCache=():Promise<Cache>=>fetch('data/geocache.json',{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
+
+function Field({c,f={},set}:{c:Column;f?:Filter;set:(f?:Filter)=>void}){
+  const up=(p:Filter)=>set({...f,...p});
+  return <details className="border-b border-slate-300 py-2"><summary>{c.name}{Object.values(f).some(x=>x?.length)&&' ●'}</summary>
+    <div className="mt-2 grid gap-2">
+      {c.kind==='number'||c.kind==='date'?(['min','max'] as const).map(k=><input key={k} aria-label={`${c.name} ${k}`} placeholder={k} type={c.kind} value={f[k]??''} onChange={e=>up({[k]:e.target.value})}/>)
+      :<>{c.kind==='text'&&<input placeholder="Contains" value={f.q??''} onChange={e=>up({q:e.target.value})}/>}
+        <select multiple aria-label={`${c.name} exact values`} value={f.picked??[]} onChange={e=>up({picked:[...e.target.selectedOptions].map(o=>o.value)})}>{c.options.slice(0,500).map(o=><option key={o}>{o}</option>)}</select></>}
+      <button onClick={()=>set()}>Clear</button>
+    </div></details>;
+}
+
+function App(){
+  const [data,setData]=useState<Data>(),[error,setError]=useState(''),[info,setInfo]=useState('');
+  const [filters,setFilters]=useState<Record<string,Filter>>({}),[search,setSearch]=useState('');
+  const [sort,setSort]=useState<{c:string;d:number}>(),[page,setPage]=useState(0),[selected,setSelected]=useState<number>();
+  const [dark,setDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(()=>{document.documentElement.classList.toggle('dark',dark)},[dark]);
+  const show=(text:string,cache:Cache,label:string)=>{
+    try{setData(parse(text,cache));setInfo(label);setError('');setFilters({});setSelected(undefined);setPage(0)}
+    catch(e){setError((e as Error).message)}
+  };
+  useEffect(()=>{
+    let last='';
+    const load=async()=>{
+      try{
+        const r=await fetch('data/locations.csv',{cache:'no-store'});
+        if(!r.ok) throw new Error(`Could not load data/locations.csv (${r.status})`);
+        const text=await r.text(); if(text===last) return;
+        const when=r.headers.get('last-modified');
+        show(text,await getCache(),when?`Updated ${new Date(when).toLocaleDateString()}`:''); last=text;
+      }catch(e){setError((e as Error).message)}
+    };
+    load(); addEventListener('focus',load); return ()=>removeEventListener('focus',load);
+  },[]);
+  const q=useDeferredValue(search),f=useDeferredValue(filters);
+  const rows=useMemo(()=>data?apply(data,f,q):[],[data,f,q]);
+  const sorted=useMemo(()=>sort?[...rows].sort((a,b)=>sort.d*(a.v[sort.c]??'').localeCompare(b.v[sort.c]??'',undefined,{numeric:true})):rows,[rows,sort]);
+  if(!data) return <div className="p-6">{error||<div className="h-96 animate-pulse rounded bg-slate-300">Loading meets…</div>}</div>;
+  const distinct=(c?:string,s?:string)=>c?new Set(rows.map(r=>r.v[c]+(s?r.v[s]:''))).size:0;
+  const pages=Math.max(1,Math.ceil(sorted.length/50)),p=Math.min(page,pages-1);
+  const download=()=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([Papa.unparse(sorted.map(r=>r.v),{escapeFormulae:true})],{type:'text/csv'}));
+    a.download='filtered.csv'; a.click(); URL.revokeObjectURL(a.href);
+  };
+  return <main className="mx-auto max-w-7xl p-3">
+    <header className="flex flex-wrap items-center gap-3"><h1 className="mr-auto text-3xl font-black">USAPL meet map</h1><span>{info}</span>
+      <label>Preview a CSV <input type="file" accept=".csv" onChange={async e=>{const file=e.target.files?.[0];if(file)show(await file.text(),await getCache(),`Preview of ${file.name} (not published)`)}}/></label>
+      <button onClick={()=>setDark(!dark)}>{dark?'Light':'Dark'} mode</button></header>
+    {error&&<p role="alert" className="text-red-600">{error}</p>}
+    <p className="my-3 flex flex-wrap gap-6 border-y-4 border-red-700 py-2">{([['Total',data.rows.length],['Shown',rows.length],['States',distinct(data.state)],['Cities',distinct(data.city,data.state)],['On map',rows.filter(r=>r.pos).length]] as const).map(([k,v])=><span key={k}><b className="text-2xl">{v}</b> {k}</span>)}</p>
+    {data.warnings.length>0&&<details><summary>{data.warnings.length} data warnings</summary><pre className="max-h-40 overflow-auto">{data.warnings.slice(0,200).join('\n')}</pre></details>}
+    <div className="grid gap-3 md:grid-cols-[16rem_minmax(0,1fr)]">
+      <aside className="self-start md:sticky md:top-2 md:max-h-screen md:overflow-auto">
+        <input className="w-full" placeholder="Search all columns" value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
+        <button className="my-2 w-full" onClick={()=>{setFilters({});setSearch('')}}>Reset all filters</button>
+        {data.columns.map(c=><Field key={c.name} c={c} f={filters[c.name]} set={v=>{setFilters(o=>{const n={...o};if(v)n[c.name]=v;else delete n[c.name];return n});setPage(0)}}/>)}
+      </aside>
+      <section><MapView rows={rows} selected={selected} onSelect={setSelected}/>
+        <div className="my-2 flex items-center gap-2"><button disabled={!p} onClick={()=>setPage(p-1)}>Previous</button>Page {p+1} of {pages}<button disabled={p+1>=pages} onClick={()=>setPage(p+1)}>Next</button><button className="ml-auto" onClick={download}>Export CSV</button></div>
+        <div className="overflow-auto"><table className="w-full text-left text-sm"><thead><tr>{data.columns.map(c=><th key={c.name} className="p-1"><button onClick={()=>setSort({c:c.name,d:sort?.c===c.name?-sort.d:1})}>{c.name}</button></th>)}</tr></thead>
+          <tbody>{sorted.slice(p*50,p*50+50).map(r=><tr key={r.id} tabIndex={0} onClick={()=>setSelected(r.id)} onKeyDown={e=>e.key==='Enter'&&setSelected(r.id)} className={`cursor-pointer border-t border-slate-300 ${selected===r.id?'bg-blue-200 dark:bg-blue-900':''}`}>{data.columns.map(c=><td key={c.name} className="p-1">{r.v[c.name]}</td>)}</tr>)}</tbody></table></div>
+        {!rows.length&&<p>No meets match. Reset the filters to see all.</p>}
+      </section></div></main>;
+}
+createRoot(document.getElementById('root')!).render(<App/>);

@@ -1,0 +1,4 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark,.dark *));
+body{@apply bg-slate-100 text-slate-900 dark:bg-slate-900 dark:text-slate-100}
+input,select,button{@apply rounded border border-slate-400 px-2 py-1 bg-white dark:bg-slate-800}
