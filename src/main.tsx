@@ -13,7 +13,7 @@ function Field({c,f={},set}:{c:Column;f?:Filter;set:(f?:Filter)=>void}){
     <div className="mt-2 grid gap-2">
       {c.kind==='number'||c.kind==='date'?(['min','max'] as const).map(k=><input key={k} aria-label={`${c.name} ${k}`} placeholder={k} type={c.kind} value={f[k]??''} onChange={e=>up({[k]:e.target.value})}/>)
       :<>{c.kind==='text'&&<input placeholder="Contains" value={f.q??''} onChange={e=>up({q:e.target.value})}/>}
-        <select multiple aria-label={`${c.name} exact values`} value={f.picked??[]} onChange={e=>up({picked:Array.from(e.target.selectedOptions,o=>o.value)})}>{c.options.slice(0,500).map(o=><option key={o}>{o}</option>)}</select></>}
+        <select multiple aria-label={`${c.name} exact values`} value={f.picked??[]} onChange={e=>{const options=e.currentTarget.selectedOptions;const picked:string[]=[];for(let i=0;i<options.length;i++)picked.push(options[i].value);up({picked})}}>{c.options.slice(0,500).map(o=><option key={o}>{o}</option>)}</select></>}
       <button onClick={()=>set()}>Clear</button>
     </div></details>;
 }
