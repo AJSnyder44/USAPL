@@ -11,7 +11,7 @@
 2. In GitHub, open `public/data`, choose Add file > Upload files, and commit.
 3. The site redeploys on its own. "Preview a CSV" on the site checks a file before you commit it.
 
-Use the **Meets** navigation link to view all meets as cards with a large logo, name, location and date. Filter this page by state and month. Select a card to open a detail page with every CSV field for that meet; web links open in a new tab. Use **All meets** to return to the cards. **Book Store Tracking** provides a visited checklist for bookstores with coordinates in the CSV; progress is saved in this browser's local storage and does not sync to other browsers or devices. The **Map** page retains the searchable map and table, with controls to show gyms, bookstores, or both on the map.
+Use the **Meets** navigation link to view all meets as cards with a large logo, name, location and date. Filter this page by state and month. Select a card to open a detail page with every CSV field for that meet; web links open in a new tab. Use **All meets** to return to the cards. **Book Store Tracking** provides a visited checklist for bookstores with coordinates in the CSV, identified by bookstore name and city. Checking a store changes its map marker to a green checkmark. Progress is saved in this browser's local storage and does not sync to other browsers or devices. The **Map** page retains the searchable map and table, with controls to show gyms, bookstores, or both on the map.
 
 ## Code updates
 Commit to `main`; the same workflow runs.

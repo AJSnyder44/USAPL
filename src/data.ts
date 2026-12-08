@@ -4,6 +4,14 @@ export type Row={id:number;v:Record<string,string>;pos?:[number,number];bookstor
 export type Column={name:string;kind:'text'|'number'|'date'|'boolean';options:string[];logo?:boolean};
 export type Filter={q?:string;min?:string;max?:string;picked?:string[]};
 export type Data={rows:Row[];columns:Column[];warnings:string[];city?:string;state?:string};
+export function bookstoreTrackingKey(row:Row):string|undefined{
+  if(!row.bookstore) return;
+  const field=(name:string)=>Object.entries(row.v).find(([key])=>key.trim().toLowerCase()===name)?.[1]?.trim()??'';
+  const city=field('city');
+  const state=field('state');
+  const place=city?[city,state].filter(Boolean).join(', '):row.bookstore.pos.join(',');
+  return `${row.bookstore.name.trim().toLowerCase()}|${place.toLowerCase()}`;
+}
 export function parse(text:string,cache:Record<string,[number,number]>):Data{
   const r=Papa.parse<Record<string,string>>(text.replace(/^\uFEFF/,''),{header:true,skipEmptyLines:'greedy'});
   const names=r.meta.fields??[];

@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState,useDeferredValue} from 'react';
 import {createRoot} from 'react-dom/client';
 import Papa from 'papaparse';
-import {parse,apply,type Data,type Filter,type Column} from './data';
+import {parse,apply,bookstoreTrackingKey,type Data,type Filter,type Column} from './data';
 import MapView,{type LocationMode} from './MapView';
 import './index.css';
 type Cache=Record<string,[number,number]>;
@@ -36,56 +36,28 @@ const isVisitedRecord=(value:unknown):value is Record<string,boolean>=>
   typeof value==='object'&&value!==null&&!Array.isArray(value)&&
   Object.values(value).every(item=>typeof item==='boolean');
 
-function BookStoreTrackingPage({data}:{data:Data}){
-  const [visited,setVisited]=useState<Record<string,boolean>>({});
-  const [storageReady,setStorageReady]=useState(false);
-  const [storageError,setStorageError]=useState('');
-  useEffect(()=>{
-    try{
-      const saved=localStorage.getItem(STORE_TRACKING_KEY);
-      if(saved){
-        const parsed:unknown=JSON.parse(saved);
-        if(!isVisitedRecord(parsed)){
-          throw new Error('Saved bookstore checklist has an invalid format.');
-        }
-        setVisited(parsed);
-      }
-      setStorageReady(true);
-    }catch(error){
-      setStorageError(error instanceof Error?error.message:'Could not load the saved bookstore checklist.');
-      setStorageReady(true);
-    }
-  },[]);
+function BookStoreTrackingPage({data,visited,ready,error,onToggle}:{data:Data;visited:Record<string,boolean>;ready:boolean;error:string;onToggle:(key:string)=>void}){
   const stores=[...new Map(data.rows.flatMap(row=>{
     if(!row.bookstore) return [];
     const name=row.bookstore.name||'Bookstore';
-    const key=`${name.trim().toLowerCase()}|${row.bookstore.pos[0]},${row.bookstore.pos[1]}`;
-    const location=columnValue(row.v,'Location (City, State)')||
-      [columnValue(row.v,'City'),columnValue(row.v,'State')].filter(Boolean).join(', ');
+    const key=bookstoreTrackingKey(row);
+    if(!key) return [];
+    const location=[columnValue(row.v,'City'),columnValue(row.v,'State')].filter(Boolean).join(', ')||
+      columnValue(row.v,'Location (City, State)');
     return [[key,{key,name,location} as const]];
   })).values()].sort((a,b)=>a.name.localeCompare(b.name)||a.location.localeCompare(b.location));
-  const toggle=(key:string)=>{
-    const next={...visited,[key]:!visited[key]};
-    try{
-      localStorage.setItem(STORE_TRACKING_KEY,JSON.stringify(next));
-      setVisited(next);
-      setStorageError('');
-    }catch(error){
-      setStorageError(error instanceof Error?`Could not save your checklist: ${error.message}`:'Could not save your checklist.');
-    }
-  };
   const visitedCount=stores.filter(store=>visited[store.key]).length;
   return <section aria-labelledby="bookstore-tracking-heading">
     <h2 id="bookstore-tracking-heading" className="mb-2 text-2xl font-bold">Book Store Tracking</h2>
-    <p className="mb-4">{visitedCount} of {stores.length} bookstores visited. Your checklist is saved in this browser.</p>
-    {storageError&&<p role="alert" className="mb-4 text-red-700 dark:text-red-300">{storageError}</p>}
-    {!storageReady
+    <p className="mb-4">{visitedCount} of {stores.length} bookstores visited. Checking a store also marks it on the map. Your checklist is saved in this browser.</p>
+    {error&&<p role="alert" className="mb-4 text-red-700 dark:text-red-300">{error}</p>}
+    {!ready
       ? <p>Loading saved checklist…</p>
       : stores.length
         ? <ul className="divide-y divide-slate-300 dark:divide-slate-700">
           {stores.map(store=><li key={store.key} className="flex items-start gap-3 py-3">
             <input type="checkbox" className="mt-1 h-5 w-5" checked={Boolean(visited[store.key])}
-              onChange={()=>toggle(store.key)} aria-label={`Mark ${store.name} as visited`}/>
+              onChange={()=>onToggle(store.key)} aria-label={`Mark ${store.name} in ${store.location||'unknown location'} as visited`}/>
             <div><p className={visited[store.key]?'font-semibold line-through opacity-70':'font-semibold'}>{store.name}</p>
               {store.location&&<p className="text-sm text-slate-600 dark:text-slate-300">{store.location}</p>}
             </div>
@@ -194,6 +166,9 @@ function Field({c,f={},set}:{c:Column;f?:Filter;set:(f?:Filter)=>void}){
 function App(){
   const [data,setData]=useState<Data>(),[error,setError]=useState(''),[info,setInfo]=useState('');
   const [route,setRoute]=useState<Route>(readRoute);
+  const [visitedStores,setVisitedStores]=useState<Record<string,boolean>>({});
+  const [trackingReady,setTrackingReady]=useState(false);
+  const [trackingError,setTrackingError]=useState('');
   const [locationMode,setLocationMode]=useState<LocationMode>('gyms');
   const [filters,setFilters]=useState<Record<string,Filter>>({}),[search,setSearch]=useState('');
   const [sort,setSort]=useState<{c:string;d:number}>(),[page,setPage]=useState(0),[selected,setSelected]=useState<number>();
@@ -204,6 +179,30 @@ function App(){
     addEventListener('hashchange',syncRoute);
     return ()=>removeEventListener('hashchange',syncRoute);
   },[]);
+  useEffect(()=>{
+    try{
+      const saved=localStorage.getItem(STORE_TRACKING_KEY);
+      if(saved){
+        const parsed:unknown=JSON.parse(saved);
+        if(!isVisitedRecord(parsed)) throw new Error('Saved bookstore checklist has an invalid format.');
+        setVisitedStores(parsed);
+      }
+    }catch(error){
+      setTrackingError(error instanceof Error?error.message:'Could not load the saved bookstore checklist.');
+    }finally{
+      setTrackingReady(true);
+    }
+  },[]);
+  const toggleVisitedStore=(key:string)=>{
+    const next={...visitedStores,[key]:!visitedStores[key]};
+    try{
+      localStorage.setItem(STORE_TRACKING_KEY,JSON.stringify(next));
+      setVisitedStores(next);
+      setTrackingError('');
+    }catch(error){
+      setTrackingError(error instanceof Error?`Could not save your checklist: ${error.message}`:'Could not save your checklist.');
+    }
+  };
   const show=(text:string,cache:Cache,label:string)=>{
     try{setData(parse(text,cache));setInfo(label);setError('');setFilters({});setSelected(undefined);setPage(0)}
     catch(e){setError((e as Error).message)}
@@ -255,7 +254,7 @@ function App(){
     {error&&<p role="alert" className="text-red-600">{error}</p>}
     {route.page==='meet'
       ? detailRow?<MeetDetailPage row={detailRow} data={data}/>:<section><p>Meet not found.</p><a href="#/meets" className="text-blue-700 underline dark:text-blue-300">Return to meets</a></section>
-      :route.page==='tracking'?<BookStoreTrackingPage data={data}/>
+      :route.page==='tracking'?<BookStoreTrackingPage data={data} visited={visitedStores} ready={trackingReady} error={trackingError} onToggle={toggleVisitedStore}/>
       :route.page==='meets'?<MeetsPage data={data}/>:<>
     <p className="my-3 flex flex-wrap gap-6 border-y-4 border-red-700 py-2">{([['Total',data.rows.length],['Shown',rows.length],['States',distinct(data.state)],['Cities',distinct(data.city,data.state)],['On map',rows.filter(r=>r.pos).length]] as const).map(([k,v])=><span key={k}><b className="text-2xl">{v}</b> {k}</span>)}</p>
     {data.warnings.length>0&&<details><summary>{data.warnings.length} data warnings</summary><pre className="max-h-40 overflow-auto">{data.warnings.slice(0,200).join('\n')}</pre></details>}
@@ -271,7 +270,7 @@ function App(){
         <button className="my-2 w-full" onClick={()=>{setFilters({});setSearch('')}}>Reset all filters</button>
         {data.columns.filter(c=>!c.logo).map(c=><Field key={c.name} c={c} f={filters[c.name]} set={v=>{setFilters(o=>{const n={...o};if(v)n[c.name]=v;else delete n[c.name];return n});setPage(0)}}/>)}
       </aside>
-      <section><MapView rows={rows} selected={selected} onSelect={setSelected} locationMode={locationMode}/>
+      <section><MapView rows={rows} selected={selected} onSelect={setSelected} locationMode={locationMode} visitedStores={visitedStores}/>
         <div className="my-2 flex items-center gap-2"><button disabled={!p} onClick={()=>setPage(p-1)}>Previous</button>Page {p+1} of {pages}<button disabled={p+1>=pages} onClick={()=>setPage(p+1)}>Next</button><button className="ml-auto" onClick={download}>Export CSV</button></div>
         <div className="overflow-auto"><table className="w-full text-left text-sm"><thead><tr>{data.columns.map(c=><th key={c.name} className="p-1"><button onClick={()=>setSort({c:c.name,d:sort?.c===c.name?-sort.d:1})}>{c.name}</button></th>)}</tr></thead>
           <tbody>{sorted.slice(p*50,p*50+50).map(r=><tr key={r.id} tabIndex={0} onClick={()=>setSelected(r.id)} onKeyDown={e=>e.key==='Enter'&&setSelected(r.id)} className={`cursor-pointer border-t border-slate-300 ${selected===r.id?'bg-blue-200 dark:bg-blue-900':''}`}>{data.columns.map(c=><td key={c.name} className="p-1">{c.logo?(r.logo?<img src={r.logo} alt={`${r.v['Meet Name']||'Meet'} logo`} className="h-10 w-10 object-contain"/>:'—'):c.name.trim().toLowerCase()==='registration link'&&/^https?:\/\//i.test(r.v[c.name]??'')?<a href={r.v[c.name]} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline dark:text-blue-300" onClick={e=>e.stopPropagation()}>{r.v[c.name]}</a>:r.v[c.name]}</td>)}</tr>)}</tbody></table></div>
