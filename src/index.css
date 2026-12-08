@@ -2,5 +2,12 @@
 @custom-variant dark (&:where(.dark,.dark *));
 body{background-color:#f1f5f9;color:#0f172a}
 input,select,button{border:1px solid #94a3b8;border-radius:.25rem;padding:.25rem .5rem;background-color:#fff}
+.map-location-button{border:0;border-radius:.25rem;padding:.5rem .75rem;text-decoration:underline}
+.map-location-button:hover{background-color:#f1f5f9}
+.map-location-button[aria-pressed="true"]{background-color:#b91c1c;color:#fff;text-decoration:none}
+.map-location-button[aria-pressed="true"]:hover{background-color:#991b1b}
 .dark body{background-color:#0f172a;color:#f1f5f9}
 .dark input,.dark select,.dark button{background-color:#1e293b}
+.dark .map-location-button:hover{background-color:#334155}
+.dark .map-location-button[aria-pressed="true"]{background-color:#b91c1c;color:#fff}
+.dark .map-location-button[aria-pressed="true"]:hover{background-color:#991b1b}
