@@ -63,12 +63,12 @@ function App(){
       <aside className="self-start md:sticky md:top-2 md:max-h-screen md:overflow-auto">
         <input className="w-full" placeholder="Search all columns" value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
         <button className="my-2 w-full" onClick={()=>{setFilters({});setSearch('')}}>Reset all filters</button>
-        {data.columns.map(c=><Field key={c.name} c={c} f={filters[c.name]} set={v=>{setFilters(o=>{const n={...o};if(v)n[c.name]=v;else delete n[c.name];return n});setPage(0)}}/>)}
+        {data.columns.filter(c=>!c.logo).map(c=><Field key={c.name} c={c} f={filters[c.name]} set={v=>{setFilters(o=>{const n={...o};if(v)n[c.name]=v;else delete n[c.name];return n});setPage(0)}}/>)}
       </aside>
       <section><MapView rows={rows} selected={selected} onSelect={setSelected}/>
         <div className="my-2 flex items-center gap-2"><button disabled={!p} onClick={()=>setPage(p-1)}>Previous</button>Page {p+1} of {pages}<button disabled={p+1>=pages} onClick={()=>setPage(p+1)}>Next</button><button className="ml-auto" onClick={download}>Export CSV</button></div>
         <div className="overflow-auto"><table className="w-full text-left text-sm"><thead><tr>{data.columns.map(c=><th key={c.name} className="p-1"><button onClick={()=>setSort({c:c.name,d:sort?.c===c.name?-sort.d:1})}>{c.name}</button></th>)}</tr></thead>
-          <tbody>{sorted.slice(p*50,p*50+50).map(r=><tr key={r.id} tabIndex={0} onClick={()=>setSelected(r.id)} onKeyDown={e=>e.key==='Enter'&&setSelected(r.id)} className={`cursor-pointer border-t border-slate-300 ${selected===r.id?'bg-blue-200 dark:bg-blue-900':''}`}>{data.columns.map(c=><td key={c.name} className="p-1">{r.v[c.name]}</td>)}</tr>)}</tbody></table></div>
+          <tbody>{sorted.slice(p*50,p*50+50).map(r=><tr key={r.id} tabIndex={0} onClick={()=>setSelected(r.id)} onKeyDown={e=>e.key==='Enter'&&setSelected(r.id)} className={`cursor-pointer border-t border-slate-300 ${selected===r.id?'bg-blue-200 dark:bg-blue-900':''}`}>{data.columns.map(c=><td key={c.name} className="p-1">{c.logo?(r.logo?<img src={r.logo} alt={`${r.v['Meet Name']||'Meet'} logo`} className="h-10 w-10 object-contain"/>:'—'):r.v[c.name]}</td>)}</tr>)}</tbody></table></div>
         {!rows.length&&<p>No meets match. Reset the filters to see all.</p>}
       </section></div></main>;
 }

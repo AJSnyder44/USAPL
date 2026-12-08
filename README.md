@@ -15,10 +15,12 @@
 Commit to `main`; the same workflow runs.
 
 ## New columns
-They appear in filters, popups and the table automatically. Dates must be YYYY-MM-DD to get a date range.
+They appear in filters, popups and the table automatically. Dates must be YYYY-MM-DD to get a date range. Logo image columns show a thumbnail in the table instead of the encoded image data.
+
+The current `locations.csv` schema, in order, is: `Meet Name`, `City`, `State`, `Location (City, State)`, `Date`, `Level`, `Registration Link`, `More Info Link`, `Meet Logo Image`, `Awards`, `Tiny Print Machine in Meet City?`, `Tiny Print Locations in City`, `Tiny Print Count in City`, `Gym Location Coordinates`, `Gym Latitude`, `Gym Longitude`, and `Bookstore Location Coordinates (in meet city)`. Column matching is case-insensitive, and map/logo fields are located by header rather than fixed column position.
 
 ## Map locations
-`Gym Latitude` and `Gym Longitude` locate each meet. If those are empty, `Gym Location Coordinates` is parsed; otherwise City and State are looked up with OpenStreetMap Nominatim during deploy. A `Bookstore Location Coordinates (in meet city)` value such as `Bookworks (35.138105, -106.668426)` adds a bookstore marker. Meets with bookstores use a distinct marker color; selecting one shows separate gym and bookstore markers. Cities new to a previewed file are not mapped until deployed.
+`Gym Latitude` and `Gym Longitude` locate each meet. If those are empty, `Gym Location Coordinates` is parsed; otherwise City and State are looked up with OpenStreetMap Nominatim during deploy. A `Bookstore Location Coordinates (in meet city)` value such as `Bookworks (35.138105, -106.668426)` adds a bookstore marker. Meets with bookstores use a distinct marker color; selecting one shows separate gym and bookstore markers. `Meet Logo Image` may contain a base64 PNG, JPEG, GIF, WebP or AVIF image (or a matching `data:image/...;base64,` URL). Logos appear on individual markers when zoomed in and on selected meets; clusters remain count bubbles. Without a supported logo, markers use the existing colored-circle style. Cities new to a previewed file are not mapped until deployed.
 
 ## Run locally
 `npm install`, `npm run geocode`, `npm run dev`

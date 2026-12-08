@@ -1,16 +1,28 @@
 import Papa from 'papaparse';
 import {COLUMNS} from './config';
-export type Row={id:number;v:Record<string,string>;pos?:[number,number];bookstore?:{name:string;pos:[number,number]}};
-export type Column={name:string;kind:'text'|'number'|'date'|'boolean';options:string[]};
+export type Row={id:number;v:Record<string,string>;pos?:[number,number];bookstore?:{name:string;pos:[number,number]};logo?:string;logoField?:string};
+export type Column={name:string;kind:'text'|'number'|'date'|'boolean';options:string[];logo?:boolean};
 export type Filter={q?:string;min?:string;max?:string;picked?:string[]};
 export type Data={rows:Row[];columns:Column[];warnings:string[];city?:string;state?:string};
 export function parse(text:string,cache:Record<string,[number,number]>):Data{
   const r=Papa.parse<Record<string,string>>(text.replace(/^\uFEFF/,''),{header:true,skipEmptyLines:'greedy'});
   const names=r.meta.fields??[];
-  const find=(aliases:string[])=>names.find(n=>aliases.some(a=>n.trim().toLowerCase().includes(a)));
-  const [lat,lng,gymCoordinates,bookstoreCoordinates,city,state]=[
-    COLUMNS.lat,COLUMNS.lng,COLUMNS.gymCoordinates,COLUMNS.bookstoreCoordinates,COLUMNS.city,COLUMNS.state
+  const normalize=(name:string)=>name.trim().toLowerCase().replace(/\s+/g,' ');
+  const find=(aliases:string[])=>{
+    for(const alias of aliases){
+      const exact=names.find(n=>normalize(n)===normalize(alias));
+      if(exact) return exact;
+    }
+    return names.find(n=>aliases.some(a=>normalize(n).includes(normalize(a))));
+  };
+  const [lat,lng,gymCoordinates,bookstoreCoordinates,logoColumn,city,state]=[
+    COLUMNS.lat,COLUMNS.lng,COLUMNS.gymCoordinates,COLUMNS.bookstoreCoordinates,COLUMNS.logo,COLUMNS.city,COLUMNS.state
   ].map(find);
+  const imageBase64Column=names.find(n=>{
+    const header=n.trim().toLowerCase();
+    return header.includes('image')&&header.includes('base64');
+  });
+  const logo=logoColumn??imageBase64Column;
   if(!r.data.length) throw new Error('The CSV has no data rows.');
   if(!(lat&&lng)&&!(city&&state)) throw new Error('Missing columns: need latitude and longitude, or City and State.');
   const warnings=r.errors.map(e=>`Row ${(e.row??0)+2}: ${e.message}`);
@@ -36,13 +48,13 @@ export function parse(text:string,cache:Record<string,[number,number]>):Data{
         else warnings.push(`Row ${id+2}: invalid bookstore coordinates`);
       }else warnings.push(`Row ${id+2}: invalid bookstore location coordinates`);
     }
-    return {id,v,pos,bookstore};
+    return {id,v,pos,bookstore,logo:logo?imageDataUrl(v[logo]):undefined,logoField:logo};
   });
   const columns=names.map((name):Column=>{
-    const options=[...new Set(rows.map(x=>x.v[name]??'').filter(Boolean))].sort();
+    const options=name===logo?[]:[...new Set(rows.map(x=>x.v[name]??'').filter(Boolean))].sort();
     const all=(re:RegExp)=>options.length>0&&options.every(o=>re.test(o));
     const kind=all(/^(yes|no|true|false)$/i)?'boolean':all(/^\d{4}-\d\d-\d\d$/)?'date':all(/^-?\d+(\.\d+)?$/)?'number':'text';
-    return {name,kind,options};
+    return {name,kind,options,logo:name===logo};
   });
   return {rows,columns,warnings,city,state};
 }
@@ -52,9 +64,24 @@ function coordinates(value:string):[number,number]|undefined{
   const lat=Number(match[1]),lng=Number(match[2]);
   return Math.abs(lat)<=90&&Math.abs(lng)<=180?[lat,lng]:undefined;
 }
+function imageDataUrl(value?:string):string|undefined{
+  if(!value?.trim()) return;
+  const input=value.trim();
+  const dataUrl=input.match(/^data:image\/(png|jpeg|jpg|gif|webp|avif);base64,([A-Za-z0-9+/=\s]+)$/i);
+  const payload=(dataUrl?dataUrl[2]:input).replace(/\s/g,'');
+  if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(payload)) return;
+  const mime=dataUrl?dataUrl[1].toLowerCase().replace('jpg','jpeg'):
+    payload.startsWith('iVBOR')?'png':
+    payload.startsWith('/9j/')?'jpeg':
+    payload.startsWith('R0lGOD')?'gif':
+    payload.startsWith('UklGR')?'webp':
+    payload.startsWith('AAAAIGZ0eXBhdmlm')?'avif':undefined;
+  return mime?`data:image/${mime};base64,${payload}`:undefined;
+}
 export function apply(d:Data,f:Record<string,Filter>,search:string){
   const s=search.toLowerCase();
-  return d.rows.filter(r=>(!s||Object.values(r.v).join(' ').toLowerCase().includes(s))&&d.columns.every(c=>{
+  const searchColumns=d.columns.filter(c=>!c.logo);
+  return d.rows.filter(r=>(!s||searchColumns.some(c=>r.v[c.name]?.toLowerCase().includes(s)))&&d.columns.every(c=>{
     const x=f[c.name]; if(!x) return true;
     const v=r.v[c.name]??'';
     if(x.q&&!v.toLowerCase().includes(x.q.toLowerCase())) return false;
