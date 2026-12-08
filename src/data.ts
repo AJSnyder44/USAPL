@@ -67,9 +67,10 @@ function coordinates(value:string):[number,number]|undefined{
 function imageDataUrl(value?:string):string|undefined{
   if(!value?.trim()) return;
   const input=value.trim();
-  const dataUrl=input.match(/^data:image\/(png|jpeg|jpg|gif|webp|avif);base64,([A-Za-z0-9+/=\s]+)$/i);
-  const payload=(dataUrl?dataUrl[2]:input).replace(/\s/g,'');
-  if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(payload)) return;
+  const dataUrl=input.match(/^data:image\/(png|jpeg|jpg|gif|webp|avif);base64,([\w+/=-\s]+)$/i);
+  let payload=(dataUrl?dataUrl[2]:input).replace(/\s/g,'').replace(/-/g,'+').replace(/_/g,'/');
+  if(!/^[A-Za-z0-9+/]*={0,2}$/.test(payload)||payload.length%4===1) return;
+  payload=payload.replace(/=+$/,'').padEnd(Math.ceil(payload.length/4)*4,'=');
   const mime=dataUrl?dataUrl[1].toLowerCase().replace('jpg','jpeg'):
     payload.startsWith('iVBOR')?'png':
     payload.startsWith('/9j/')?'jpeg':
