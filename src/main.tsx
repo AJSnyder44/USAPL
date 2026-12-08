@@ -224,7 +224,17 @@ function App(){
   const q=useDeferredValue(search),f=useDeferredValue(filters);
   const rows=useMemo(()=>data?apply(data,f,q):[],[data,f,q]);
   const sorted=useMemo(()=>sort?[...rows].sort((a,b)=>sort.d*(a.v[sort.c]??'').localeCompare(b.v[sort.c]??'',undefined,{numeric:true})):rows,[rows,sort]);
-  if(!data) return <div className="p-6">{error||<div className="h-96 animate-pulse rounded bg-slate-300">Loading meets…</div>}</div>;
+  if(!data) return <main className="mx-auto max-w-7xl p-3">
+    <header className="flex flex-wrap items-center gap-3">
+      <h1 className="mr-auto text-3xl font-black">USAPL meet map</h1>
+      <nav aria-label="Main navigation" className="flex flex-wrap gap-2">
+        <a href="#/map" aria-current={route.page==='map'?'page':undefined} className={`rounded px-3 py-2 ${route.page==='map'?'bg-red-700 text-white':'underline'}`}>Map</a>
+        <a href="#/meets" aria-current={route.page==='meets'||route.page==='meet'?'page':undefined} className={`rounded px-3 py-2 ${route.page==='meets'||route.page==='meet'?'bg-red-700 text-white':'underline'}`}>Meets</a>
+        <a href="#/book-store-tracking" aria-current={route.page==='tracking'?'page':undefined} className={`rounded px-3 py-2 ${route.page==='tracking'?'bg-red-700 text-white':'underline'}`}>Book Store Tracking</a>
+      </nav>
+    </header>
+    {error?<p role="alert" className="mt-4 text-red-600">{error}</p>:<div className="mt-4 h-96 animate-pulse rounded bg-slate-300">Loading meets…</div>}
+  </main>;
   const detailRow=route.page==='meet'?data.rows.find(meet=>meet.id===route.id):undefined;
   const distinct=(c?:string,s?:string)=>c?new Set(rows.map(r=>r.v[c]+(s?r.v[s]:''))).size:0;
   const pages=Math.max(1,Math.ceil(sorted.length/50)),p=Math.min(page,pages-1);
