@@ -59,7 +59,7 @@ function BookStoreTrackingPage({stores,visited,ready,error,onToggle}:{stores:Boo
             </div>
           </li>)}
         </ul>
-        : <p>No bookstore locations were found in bookstores.csv.</p>}
+        : <p>No bookstore locations were found in data/bookstores.csv.</p>}
   </section>;
 }
 
@@ -222,15 +222,15 @@ function App(){
     let active=true;
     const loadBookstores=async()=>{
       try{
-        const response=await fetch('bookstores.csv',{cache:'no-store'});
-        if(!response.ok) throw new Error(`Could not load bookstores.csv (${response.status})`);
+        const response=await fetch('data/bookstores.csv',{cache:'no-store'});
+        if(!response.ok) throw new Error(`Could not load data/bookstores.csv (${response.status})`);
         const parsed=parseBookstores(await response.text());
         if(active){
           setBookstores(parsed.rows);
           setBookstoreError(parsed.warnings.length?`${parsed.rows.length} bookstores loaded with ${parsed.warnings.length} CSV warning(s): ${parsed.warnings.slice(0,5).join('; ')}`:'');
         }
       }catch(error){
-        if(active) setBookstoreError(error instanceof Error?error.message:'Could not load bookstores.csv.');
+        if(active) setBookstoreError(error instanceof Error?error.message:'Could not load data/bookstores.csv.');
       }
     };
     loadBookstores();
