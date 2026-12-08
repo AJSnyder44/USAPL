@@ -9,6 +9,7 @@ import {bookstoreTrackingKey,type Row,type Bookstore} from './data';
 const esc=(s:string)=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const GYM_COLOR='#c8102e',GYM_WITH_BOOKSTORE_COLOR='#7c3aed',BOOKSTORE_COLOR='#2563eb';
 const LOGO_ZOOM=8;
+const CLUSTER_RADIUS=60;
 export type LocationMode='gyms'|'bookstores'|'both';
 const logoIcon=(row:Row,selected:boolean,showLogo:boolean,color=row.bookstore?GYM_WITH_BOOKSTORE_COLOR:GYM_COLOR):L.DivIcon=>{
   const size=selected?44:36;
@@ -41,7 +42,7 @@ export default function MapView({rows,bookstores:storeRows,selected,onSelect,loc
   useEffect(()=>{
     const m=L.map(el.current!).setView(MAP_CONFIG.defaultCenter,MAP_CONFIG.defaultZoom);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(m);
-    group.current=L.markerClusterGroup().addTo(m); map.current=m;
+    group.current=L.markerClusterGroup({maxClusterRadius:CLUSTER_RADIUS}).addTo(m); map.current=m;
     return ()=>{m.remove()};
   },[]);
   useEffect(()=>{
