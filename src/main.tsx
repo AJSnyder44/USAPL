@@ -20,12 +20,46 @@ const columnValue=(row:Record<string,string>,...aliases:string[])=>{
   }
   return '';
 };
+const meetMonth=(date:string)=>{
+  const iso=date.match(/^(\d{4})-(\d{2})/);
+  if(iso) return `${iso[1]}-${iso[2]}`;
+  const parsed=new Date(date);
+  return Number.isNaN(parsed.getTime())?'':`${parsed.getFullYear()}-${String(parsed.getMonth()+1).padStart(2,'0')}`;
+};
+const monthLabel=(month:string)=>{
+  const [year,value]=month.split('-').map(Number);
+  return new Date(Date.UTC(year,value-1,1)).toLocaleString(undefined,{month:'long',year:'numeric',timeZone:'UTC'});
+};
 
 function MeetsPage({data}:{data:Data}){
+  const [state,setState]=useState('');
+  const [month,setMonth]=useState('');
+  const states=[...new Set(data.rows.map(row=>columnValue(row.v,'State')).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const months=[...new Set(data.rows.map(row=>meetMonth(columnValue(row.v,'Date'))).filter(Boolean))].sort();
+  const filteredRows=data.rows.filter(row=>
+    (!state||columnValue(row.v,'State')===state)&&
+    (!month||meetMonth(columnValue(row.v,'Date'))===month)
+  );
   return <section aria-labelledby="meets-heading">
     <h2 id="meets-heading" className="mb-4 text-2xl font-bold">Meets</h2>
+    <div className="mb-4 flex flex-wrap items-end gap-3">
+      <label className="grid gap-1 font-semibold">State
+        <select value={state} onChange={event=>setState(event.target.value)}>
+          <option value="">All states</option>
+          {states.map(value=><option key={value} value={value}>{value}</option>)}
+        </select>
+      </label>
+      <label className="grid gap-1 font-semibold">Month
+        <select value={month} onChange={event=>setMonth(event.target.value)}>
+          <option value="">All months</option>
+          {months.map(value=><option key={value} value={value}>{monthLabel(value)}</option>)}
+        </select>
+      </label>
+      {(state||month)&&<button type="button" onClick={()=>{setState('');setMonth('')}}>Clear filters</button>}
+      <p aria-live="polite">{filteredRows.length} of {data.rows.length} meets</p>
+    </div>
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {data.rows.map(row=>{
+      {filteredRows.map(row=>{
         const name=columnValue(row.v,'Meet Name')||'Untitled meet';
         const location=columnValue(row.v,'Location (City, State)')||
           [columnValue(row.v,'City'),columnValue(row.v,'State')].filter(Boolean).join(', ');
@@ -46,6 +80,7 @@ function MeetsPage({data}:{data:Data}){
         </a>;
       })}
     </div>
+    {!filteredRows.length&&<p>No meets match these filters.</p>}
   </section>;
 }
 
