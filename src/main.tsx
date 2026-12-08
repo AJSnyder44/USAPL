@@ -152,7 +152,7 @@ function App(){
       <legend className="font-semibold">Map locations</legend>
       {([['gyms','Gyms only'],['bookstores','Bookstores only'],['both','Both']] as const).map(([value,label])=>
         <button key={value} type="button" aria-pressed={locationMode===value} onClick={()=>setLocationMode(value)}
-          className={locationMode===value?'bg-blue-900 text-white':'hover:bg-slate-100 dark:hover:bg-slate-700'}>{label}</button>)}
+          className={`rounded px-3 py-2 ${locationMode===value?'bg-red-700 text-white':'underline hover:bg-slate-100 dark:hover:bg-slate-700'}`}>{label}</button>)}
     </fieldset>
     <div className="grid gap-3 md:grid-cols-[16rem_minmax(0,1fr)]">
       <aside className="self-start md:sticky md:top-2 md:max-h-screen md:overflow-auto">
