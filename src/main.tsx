@@ -6,6 +6,41 @@ import MapView from './MapView';
 import './index.css';
 type Cache=Record<string,[number,number]>;
 const getCache=():Promise<Cache>=>fetch('data/geocache.json',{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
+type Page='map'|'meets';
+const columnValue=(row:Record<string,string>,...aliases:string[])=>{
+  const keys=Object.keys(row);
+  for(const alias of aliases){
+    const key=keys.find(k=>k.trim().toLowerCase()===alias.toLowerCase());
+    if(key&&row[key]?.trim()) return row[key].trim();
+  }
+  return '';
+};
+
+function MeetsPage({data}:{data:Data}){
+  return <section aria-labelledby="meets-heading">
+    <h2 id="meets-heading" className="mb-4 text-2xl font-bold">Meets</h2>
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {data.rows.map(row=>{
+        const name=columnValue(row.v,'Meet Name')||'Untitled meet';
+        const location=columnValue(row.v,'Location (City, State)')||
+          [columnValue(row.v,'City'),columnValue(row.v,'State')].filter(Boolean).join(', ');
+        const date=columnValue(row.v,'Date');
+        return <article key={row.id} className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <div className="flex h-64 items-center justify-center bg-slate-50 p-4 dark:bg-slate-900">
+            {row.logo
+              ? <img src={row.logo} alt={`${name} logo`} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain"/>
+              : <span className="text-sm text-slate-500">No logo available</span>}
+          </div>
+          <div className="space-y-1 p-4">
+            <h3 className="text-lg font-bold">{name}</h3>
+            {location&&<p>{location}</p>}
+            {date&&<p><time dateTime={date}>{date}</time></p>}
+          </div>
+        </article>;
+      })}
+    </div>
+  </section>;
+}
 
 function Field({c,f={},set}:{c:Column;f?:Filter;set:(f?:Filter)=>void}){
   const up=(p:Filter)=>set({...f,...p});
@@ -20,10 +55,16 @@ function Field({c,f={},set}:{c:Column;f?:Filter;set:(f?:Filter)=>void}){
 
 function App(){
   const [data,setData]=useState<Data>(),[error,setError]=useState(''),[info,setInfo]=useState('');
+  const [activePage,setActivePage]=useState<Page>(()=>window.location.hash==='#/meets'?'meets':'map');
   const [filters,setFilters]=useState<Record<string,Filter>>({}),[search,setSearch]=useState('');
   const [sort,setSort]=useState<{c:string;d:number}>(),[page,setPage]=useState(0),[selected,setSelected]=useState<number>();
   const [dark,setDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(()=>{document.documentElement.classList.toggle('dark',dark)},[dark]);
+  useEffect(()=>{
+    const syncPage=()=>setActivePage(window.location.hash==='#/meets'?'meets':'map');
+    addEventListener('hashchange',syncPage);
+    return ()=>removeEventListener('hashchange',syncPage);
+  },[]);
   const show=(text:string,cache:Cache,label:string)=>{
     try{setData(parse(text,cache));setInfo(label);setError('');setFilters({});setSelected(undefined);setPage(0)}
     catch(e){setError((e as Error).message)}
@@ -53,10 +94,15 @@ function App(){
     a.download='filtered.csv'; a.click(); URL.revokeObjectURL(a.href);
   };
   return <main className="mx-auto max-w-7xl p-3">
-    <header className="flex flex-wrap items-center gap-3"><h1 className="mr-auto text-3xl font-black">USAPL meet map</h1><span>{info}</span>
+    <header className="flex flex-wrap items-center gap-3"><h1 className="mr-auto text-3xl font-black">USAPL meet map</h1>
+      <nav aria-label="Main navigation" className="flex gap-2">
+        <a href="#/map" aria-current={activePage==='map'?'page':undefined} className={`rounded px-3 py-2 ${activePage==='map'?'bg-red-700 text-white':'underline'}`}>Map</a>
+        <a href="#/meets" aria-current={activePage==='meets'?'page':undefined} className={`rounded px-3 py-2 ${activePage==='meets'?'bg-red-700 text-white':'underline'}`}>Meets</a>
+      </nav><span>{info}</span>
       <label>Preview a CSV <input type="file" accept=".csv" onChange={async e=>{const file=e.target.files?.[0];if(file)show(await file.text(),await getCache(),`Preview of ${file.name} (not published)`)}}/></label>
       <button onClick={()=>setDark(!dark)}>{dark?'Light':'Dark'} mode</button></header>
     {error&&<p role="alert" className="text-red-600">{error}</p>}
+    {activePage==='meets'?<MeetsPage data={data}/>:<>
     <p className="my-3 flex flex-wrap gap-6 border-y-4 border-red-700 py-2">{([['Total',data.rows.length],['Shown',rows.length],['States',distinct(data.state)],['Cities',distinct(data.city,data.state)],['On map',rows.filter(r=>r.pos).length]] as const).map(([k,v])=><span key={k}><b className="text-2xl">{v}</b> {k}</span>)}</p>
     {data.warnings.length>0&&<details><summary>{data.warnings.length} data warnings</summary><pre className="max-h-40 overflow-auto">{data.warnings.slice(0,200).join('\n')}</pre></details>}
     <div className="grid gap-3 md:grid-cols-[16rem_minmax(0,1fr)]">
@@ -70,6 +116,7 @@ function App(){
         <div className="overflow-auto"><table className="w-full text-left text-sm"><thead><tr>{data.columns.map(c=><th key={c.name} className="p-1"><button onClick={()=>setSort({c:c.name,d:sort?.c===c.name?-sort.d:1})}>{c.name}</button></th>)}</tr></thead>
           <tbody>{sorted.slice(p*50,p*50+50).map(r=><tr key={r.id} tabIndex={0} onClick={()=>setSelected(r.id)} onKeyDown={e=>e.key==='Enter'&&setSelected(r.id)} className={`cursor-pointer border-t border-slate-300 ${selected===r.id?'bg-blue-200 dark:bg-blue-900':''}`}>{data.columns.map(c=><td key={c.name} className="p-1">{c.logo?(r.logo?<img src={r.logo} alt={`${r.v['Meet Name']||'Meet'} logo`} className="h-10 w-10 object-contain"/>:'—'):c.name.trim().toLowerCase()==='registration link'&&/^https?:\/\//i.test(r.v[c.name]??'')?<a href={r.v[c.name]} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline dark:text-blue-300" onClick={e=>e.stopPropagation()}>{r.v[c.name]}</a>:r.v[c.name]}</td>)}</tr>)}</tbody></table></div>
         {!rows.length&&<p>No meets match. Reset the filters to see all.</p>}
-      </section></div></main>;
+      </section></div></>}
+  </main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
