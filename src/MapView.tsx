@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import {MAP_CONFIG} from './config';
-import {bookstoreTrackingKey,type Row} from './data';
+import {bookstoreTrackingKey,type Row,type Bookstore} from './data';
 const esc=(s:string)=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const GYM_COLOR='#c8102e',GYM_WITH_BOOKSTORE_COLOR='#7c3aed',BOOKSTORE_COLOR='#2563eb';
 const LOGO_ZOOM=8;
@@ -29,13 +29,13 @@ const bookstoreIcon=(visited:boolean)=>L.divIcon({
   iconSize:visited?[26,26]:[20,20],
   iconAnchor:visited?[13,13]:[10,10]
 });
-export default function MapView({rows,selected,onSelect,locationMode,visitedStores}:{rows:Row[];selected?:number;onSelect:(id:number)=>void;locationMode:LocationMode;visitedStores:Record<string,boolean>}){
+export default function MapView({rows,bookstores:storeRows,selected,onSelect,locationMode,visitedStores}:{rows:Row[];bookstores:Bookstore[];selected?:number;onSelect:(id:number)=>void;locationMode:LocationMode;visitedStores:Record<string,boolean>}){
   const el=useRef<HTMLDivElement>(null),map=useRef<L.Map>(),group=useRef<L.MarkerClusterGroup>(),marks=useRef(new Map<number,L.Marker>()),bookstores=useRef(new Map<number,L.Marker[]>());
   const fit=()=>{
-    const points=rows.flatMap(row=>[
-      ...(locationMode!=='bookstores'&&row.pos?[row.pos]:[]),
-      ...(locationMode!=='gyms'&&row.bookstore?[row.bookstore.pos]:[])
-    ]);
+    const points=[
+      ...(locationMode!=='bookstores'?rows.flatMap(row=>row.pos?[row.pos]:[]):[]),
+      ...(locationMode!=='gyms'?storeRows.map(store=>store.pos):[])
+    ];
     if(points.length) map.current!.fitBounds(points,{padding:[30,30],maxZoom:11,animate:false});
   };
   useEffect(()=>{
@@ -57,14 +57,16 @@ export default function MapView({rows,selected,onSelect,locationMode,visitedStor
       marks.current.set(r.id,marker);
       if(locationMode!=='bookstores') markers.push(marker);
     });
-    rows.filter(row=>row.bookstore).forEach(r=>{
-      const storeKey=bookstoreTrackingKey(r);
-      const marker=L.marker(r.bookstore!.pos,{icon:bookstoreIcon(Boolean(storeKey&&visitedStores[storeKey]))})
-        .bindPopup(`<b>${esc(r.bookstore!.name||'Bookstore')}</b><br>${esc(r.v['Meet Name']||'Meet')}`)
-        .on('click',()=>onSelect(r.id));
-      const rowMarkers=bookstores.current.get(r.id)??[];
-      rowMarkers.push(marker);
-      bookstores.current.set(r.id,rowMarkers);
+    storeRows.forEach(store=>{
+      const storeKey=bookstoreTrackingKey(store);
+      const details=[
+        ['Street Address',store.address],['City',store.city],['State',store.state],['ZIP',store.zip],
+        ['USAPL Meet in City?',store.meetsInCity],['Meets in City',store.meetNames],
+        ['Meet Count in City',store.meetCount],['Notes',store.notes]
+      ].filter(([,value])=>value).map(([label,value])=>`<b>${esc(label)}</b>: ${esc(value)}<br>`).join('');
+      const marker=L.marker(store.pos,{icon:bookstoreIcon(Boolean(visitedStores[storeKey]))})
+        .bindPopup(`<b>${esc(store.name)}</b><br>${details}`);
+      bookstores.current.set(store.id,[marker]);
       if(locationMode!=='gyms') markers.push(marker);
     });
     group.current!.addLayers(markers);
@@ -77,24 +79,22 @@ export default function MapView({rows,selected,onSelect,locationMode,visitedStor
     };
     map.current!.on('zoomend',updateLogoVisibility);
     const gym=selected===undefined?undefined:marks.current.get(selected);
-    const bookstore=selected===undefined?undefined:bookstores.current.get(selected)?.[0];
-    const selectedMarker=locationMode==='bookstores'?bookstore:gym;
+    const selectedMarker=locationMode==='bookstores'?undefined:gym;
     if(selectedMarker){
       group.current!.zoomToShowLayer(selectedMarker,()=>selectedMarker.openPopup());
     }else{
       fit();
     }
     return ()=>{map.current?.off('zoomend',updateLogoVisibility)};
-  },[rows,selected,onSelect,locationMode]);
+  },[rows,storeRows,selected,onSelect,locationMode,visitedStores]);
   useEffect(()=>{
-    const rowsById=new Map(rows.map(row=>[row.id,row]));
-    bookstores.current.forEach((markers,id)=>{
-      const row=rowsById.get(id);
-      if(!row) return;
-      const key=bookstoreTrackingKey(row);
+    storeRows.forEach(store=>{
+      const markers=bookstores.current.get(store.id);
+      if(!markers) return;
+      const key=bookstoreTrackingKey(store);
       markers.forEach(marker=>marker.setIcon(bookstoreIcon(Boolean(key&&visitedStores[key]))));
     });
-  },[rows,visitedStores]);
+  },[storeRows,visitedStores]);
   return <div className="relative isolate"><div ref={el} className="h-[55vh]"/><button onClick={fit} className="absolute right-2 top-2 z-[1000]">Fit results</button>
     <div className="absolute bottom-2 left-2 z-[1000] rounded bg-white/90 p-2 text-sm text-slate-900 shadow dark:bg-slate-800/90 dark:text-slate-100">
       <div><span className="mr-2 inline-block h-3 w-3 rounded-full bg-[#c8102e]"/>Gym</div>

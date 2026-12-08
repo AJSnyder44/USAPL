@@ -1,16 +1,50 @@
 import Papa from 'papaparse';
 import {COLUMNS} from './config';
 export type Row={id:number;v:Record<string,string>;pos?:[number,number];bookstore?:{name:string;pos:[number,number]};logo?:string;logoField?:string};
+export type Bookstore={id:number;name:string;address:string;city:string;state:string;zip:string;meetsInCity:string;meetNames:string;meetCount:string;notes:string;pos:[number,number]};
 export type Column={name:string;kind:'text'|'number'|'date'|'boolean';options:string[];logo?:boolean};
 export type Filter={q?:string;min?:string;max?:string;picked?:string[]};
 export type Data={rows:Row[];columns:Column[];warnings:string[];city?:string;state?:string};
-export function bookstoreTrackingKey(row:Row):string|undefined{
-  if(!row.bookstore) return;
-  const field=(name:string)=>Object.entries(row.v).find(([key])=>key.trim().toLowerCase()===name)?.[1]?.trim()??'';
-  const city=field('city');
-  const state=field('state');
-  const place=city?[city,state].filter(Boolean).join(', '):row.bookstore.pos.join(',');
-  return `${row.bookstore.name.trim().toLowerCase()}|${place.toLowerCase()}`;
+export function bookstoreTrackingKey(store:Pick<Bookstore,'name'|'city'|'state'>):string{
+  const place=[store.city,store.state].filter(Boolean).join(', ');
+  return `${store.name.trim().toLowerCase()}|${place.toLowerCase()}`;
+}
+export function parseBookstores(text:string):{rows:Bookstore[];warnings:string[]}{
+  const parsed=Papa.parse<Record<string,string>>(text.replace(/^\uFEFF/,''),{header:true,skipEmptyLines:'greedy'});
+  const names=parsed.meta.fields??[];
+  const normalize=(value:string)=>value.trim().toLowerCase().replace(/\s+/g,' ');
+  const find=(header:string)=>names.find(name=>normalize(name)===normalize(header));
+  const columns={
+    name:find('Location Name'),address:find('Street Address'),city:find('City'),state:find('State'),
+    zip:find('ZIP'),coordinates:find('Coordinates'),latitude:find('Latitude'),longitude:find('Longitude'),
+    meetsInCity:find('USAPL Meet in City?'),meetNames:find('Meets in City'),
+    meetCount:find('Meet Count in City'),notes:find('Notes')
+  };
+  if(!columns.name) throw new Error('Bookstores CSV is missing the Location Name column.');
+  if(!columns.city) throw new Error('Bookstores CSV is missing the City column.');
+  if(!columns.state) throw new Error('Bookstores CSV is missing the State column.');
+  const warnings=parsed.errors.map(error=>`Row ${(error.row??0)+2}: ${error.message}`);
+  const rows:Bookstore[]=[];
+  parsed.data.forEach((value,index)=>{
+    const name=columns.name?value[columns.name]?.trim()??'':'';
+    if(!name) return;
+    const latitude=columns.latitude?value[columns.latitude]?.trim()??'':'';
+    const longitude=columns.longitude?value[columns.longitude]?.trim()??'':'';
+    const coordinateText=columns.coordinates?value[columns.coordinates]?.trim()??'':'';
+    const pos=(latitude&&longitude?coordinates(`${latitude}, ${longitude}`):undefined)||
+      (coordinateText?coordinates(coordinateText):undefined);
+    if(!pos){
+      warnings.push(`Row ${index+2}: missing or invalid bookstore coordinates for ${name}`);
+      return;
+    }
+    const field=(column?:string)=>column?value[column]?.trim()??'':'';
+    rows.push({
+      id:index,name,address:field(columns.address),city:field(columns.city),state:field(columns.state),
+      zip:field(columns.zip),meetsInCity:field(columns.meetsInCity),meetNames:field(columns.meetNames),
+      meetCount:field(columns.meetCount),notes:field(columns.notes),pos
+    });
+  });
+  return {rows,warnings};
 }
 export function parse(text:string,cache:Record<string,[number,number]>):Data{
   const r=Papa.parse<Record<string,string>>(text.replace(/^\uFEFF/,''),{header:true,skipEmptyLines:'greedy'});
