@@ -22,7 +22,7 @@ export function parse(text:string,cache:Record<string,[number,number]>):Data{
     const header=n.trim().toLowerCase();
     return header.includes('image')&&header.includes('base64');
   });
-  const logo=logoColumn??imageBase64Column;
+  const logo=logoColumn??imageBase64Column??names.find(n=>/\b(?:meet\s+)?logo\b|\bimage\b/i.test(n));
   if(!r.data.length) throw new Error('The CSV has no data rows.');
   if(!(lat&&lng)&&!(city&&state)) throw new Error('Missing columns: need latitude and longitude, or City and State.');
   const warnings=r.errors.map(e=>`Row ${(e.row??0)+2}: ${e.message}`);
@@ -67,7 +67,10 @@ function coordinates(value:string):[number,number]|undefined{
 function imageDataUrl(value?:string):string|undefined{
   if(!value?.trim()) return;
   const input=value.trim();
-  const dataUrl=input.match(/^data:image\/(png|jpeg|jpg|gif|webp|avif);base64,([\w+/=-\s]+)$/i);
+  if(input.startsWith('<svg')||input.startsWith('<?xml')){
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(input)}`;
+  }
+  const dataUrl=input.match(/^data:image\/(png|jpeg|jpg|gif|webp|avif|svg\+xml);base64,([\w+/=-\s]+)$/i);
   let payload=(dataUrl?dataUrl[2]:input).replace(/\s/g,'').replace(/-/g,'+').replace(/_/g,'/');
   if(!/^[A-Za-z0-9+/]*={0,2}$/.test(payload)||payload.length%4===1) return;
   payload=payload.replace(/=+$/,'').padEnd(Math.ceil(payload.length/4)*4,'=');
@@ -76,6 +79,7 @@ function imageDataUrl(value?:string):string|undefined{
     payload.startsWith('/9j/')?'jpeg':
     payload.startsWith('R0lGOD')?'gif':
     payload.startsWith('UklGR')?'webp':
+    payload.startsWith('PHN2Zy')||payload.startsWith('PD94bWw')?'svg+xml':
     payload.startsWith('AAAAIGZ0eXBhdmlm')?'avif':undefined;
   return mime?`data:image/${mime};base64,${payload}`:undefined;
 }
