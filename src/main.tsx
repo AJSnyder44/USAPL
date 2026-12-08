@@ -6,10 +6,11 @@ import MapView,{type LocationMode} from './MapView';
 import './index.css';
 type Cache=Record<string,[number,number]>;
 const getCache=():Promise<Cache>=>fetch('data/geocache.json',{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
-type Route={page:'map'|'meets'}|{page:'meet';id:number};
+type Route={page:'map'|'meets'|'tracking'}|{page:'meet';id:number};
 const readRoute=():Route=>{
   const detail=window.location.hash.match(/^#\/meets\/(\d+)$/);
   if(detail) return {page:'meet',id:Number(detail[1])};
+  if(window.location.hash==='#/book-store-tracking') return {page:'tracking'};
   return window.location.hash==='#/meets'?{page:'meets'}:{page:'map'};
 };
 const columnValue=(row:Record<string,string>,...aliases:string[])=>{
@@ -30,6 +31,69 @@ const monthLabel=(month:string)=>{
   const [year,value]=month.split('-').map(Number);
   return new Date(Date.UTC(year,value-1,1)).toLocaleString(undefined,{month:'long',year:'numeric',timeZone:'UTC'});
 };
+const STORE_TRACKING_KEY='tiny-print-meet-map:visited-bookstores';
+const isVisitedRecord=(value:unknown):value is Record<string,boolean>=>
+  typeof value==='object'&&value!==null&&!Array.isArray(value)&&
+  Object.values(value).every(item=>typeof item==='boolean');
+
+function BookStoreTrackingPage({data}:{data:Data}){
+  const [visited,setVisited]=useState<Record<string,boolean>>({});
+  const [storageReady,setStorageReady]=useState(false);
+  const [storageError,setStorageError]=useState('');
+  useEffect(()=>{
+    try{
+      const saved=localStorage.getItem(STORE_TRACKING_KEY);
+      if(saved){
+        const parsed:unknown=JSON.parse(saved);
+        if(!isVisitedRecord(parsed)){
+          throw new Error('Saved bookstore checklist has an invalid format.');
+        }
+        setVisited(parsed);
+      }
+      setStorageReady(true);
+    }catch(error){
+      setStorageError(error instanceof Error?error.message:'Could not load the saved bookstore checklist.');
+      setStorageReady(true);
+    }
+  },[]);
+  const stores=[...new Map(data.rows.flatMap(row=>{
+    if(!row.bookstore) return [];
+    const name=row.bookstore.name||'Bookstore';
+    const key=`${name.trim().toLowerCase()}|${row.bookstore.pos[0]},${row.bookstore.pos[1]}`;
+    const location=columnValue(row.v,'Location (City, State)')||
+      [columnValue(row.v,'City'),columnValue(row.v,'State')].filter(Boolean).join(', ');
+    return [[key,{key,name,location} as const]];
+  })).values()].sort((a,b)=>a.name.localeCompare(b.name)||a.location.localeCompare(b.location));
+  const toggle=(key:string)=>{
+    const next={...visited,[key]:!visited[key]};
+    try{
+      localStorage.setItem(STORE_TRACKING_KEY,JSON.stringify(next));
+      setVisited(next);
+      setStorageError('');
+    }catch(error){
+      setStorageError(error instanceof Error?`Could not save your checklist: ${error.message}`:'Could not save your checklist.');
+    }
+  };
+  const visitedCount=stores.filter(store=>visited[store.key]).length;
+  return <section aria-labelledby="bookstore-tracking-heading">
+    <h2 id="bookstore-tracking-heading" className="mb-2 text-2xl font-bold">Book Store Tracking</h2>
+    <p className="mb-4">{visitedCount} of {stores.length} bookstores visited. Your checklist is saved in this browser.</p>
+    {storageError&&<p role="alert" className="mb-4 text-red-700 dark:text-red-300">{storageError}</p>}
+    {!storageReady
+      ? <p>Loading saved checklist…</p>
+      : stores.length
+        ? <ul className="divide-y divide-slate-300 dark:divide-slate-700">
+          {stores.map(store=><li key={store.key} className="flex items-start gap-3 py-3">
+            <input type="checkbox" className="mt-1 h-5 w-5" checked={Boolean(visited[store.key])}
+              onChange={()=>toggle(store.key)} aria-label={`Mark ${store.name} as visited`}/>
+            <div><p className={visited[store.key]?'font-semibold line-through opacity-70':'font-semibold'}>{store.name}</p>
+              {store.location&&<p className="text-sm text-slate-600 dark:text-slate-300">{store.location}</p>}
+            </div>
+          </li>)}
+        </ul>
+        : <p>No bookstore locations were found in the loaded CSV.</p>}
+  </section>;
+}
 
 function MeetsPage({data}:{data:Data}){
   const [state,setState]=useState('');
@@ -173,13 +237,15 @@ function App(){
     <header className="flex flex-wrap items-center gap-3"><h1 className="mr-auto text-3xl font-black">USAPL meet map</h1>
       <nav aria-label="Main navigation" className="flex gap-2">
         <a href="#/map" aria-current={route.page==='map'?'page':undefined} className={`rounded px-3 py-2 ${route.page==='map'?'bg-red-700 text-white':'underline'}`}>Map</a>
-        <a href="#/meets" aria-current={route.page!=='map'?'page':undefined} className={`rounded px-3 py-2 ${route.page!=='map'?'bg-red-700 text-white':'underline'}`}>Meets</a>
+        <a href="#/meets" aria-current={route.page==='meets'||route.page==='meet'?'page':undefined} className={`rounded px-3 py-2 ${route.page==='meets'||route.page==='meet'?'bg-red-700 text-white':'underline'}`}>Meets</a>
+        <a href="#/book-store-tracking" aria-current={route.page==='tracking'?'page':undefined} className={`rounded px-3 py-2 ${route.page==='tracking'?'bg-red-700 text-white':'underline'}`}>Book Store Tracking</a>
       </nav><span>{info}</span>
       <label>Preview a CSV <input type="file" accept=".csv" onChange={async e=>{const file=e.target.files?.[0];if(file)show(await file.text(),await getCache(),`Preview of ${file.name} (not published)`)}}/></label>
       <button onClick={()=>setDark(!dark)}>{dark?'Light':'Dark'} mode</button></header>
     {error&&<p role="alert" className="text-red-600">{error}</p>}
     {route.page==='meet'
       ? detailRow?<MeetDetailPage row={detailRow} data={data}/>:<section><p>Meet not found.</p><a href="#/meets" className="text-blue-700 underline dark:text-blue-300">Return to meets</a></section>
+      :route.page==='tracking'?<BookStoreTrackingPage data={data}/>
       :route.page==='meets'?<MeetsPage data={data}/>:<>
     <p className="my-3 flex flex-wrap gap-6 border-y-4 border-red-700 py-2">{([['Total',data.rows.length],['Shown',rows.length],['States',distinct(data.state)],['Cities',distinct(data.city,data.state)],['On map',rows.filter(r=>r.pos).length]] as const).map(([k,v])=><span key={k}><b className="text-2xl">{v}</b> {k}</span>)}</p>
     {data.warnings.length>0&&<details><summary>{data.warnings.length} data warnings</summary><pre className="max-h-40 overflow-auto">{data.warnings.slice(0,200).join('\n')}</pre></details>}
