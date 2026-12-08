@@ -47,7 +47,7 @@ export default function MapView({rows,selected,onSelect}:{rows:Row[];selected?:n
     map.current!.on('zoomend',updateLogoVisibility);
     const active=rows.find(r=>r.id===selected),gym=active&&marks.current.get(active.id);
     if(active?.bookstore&&active.pos){
-      split.current!.addLayer(L.marker(active.pos,{icon:logoIcon(active,true,GYM_COLOR)})
+      split.current!.addLayer(L.marker(active.pos,{icon:logoIcon(active,true,true,GYM_COLOR)})
         .bindPopup('<b>Gym</b>').on('click',()=>onSelect(active.id)));
       split.current!.addLayer(L.circleMarker(active.bookstore.pos,{radius:9,color:BOOKSTORE_COLOR,fillOpacity:.8})
         .bindPopup(`<b>${esc(active.bookstore.name||'Bookstore')}</b>`).on('click',()=>onSelect(active.id)));
