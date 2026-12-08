@@ -6,7 +6,12 @@ import MapView from './MapView';
 import './index.css';
 type Cache=Record<string,[number,number]>;
 const getCache=():Promise<Cache>=>fetch('data/geocache.json',{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
-type Page='map'|'meets';
+type Route={page:'map'|'meets'}|{page:'meet';id:number};
+const readRoute=():Route=>{
+  const detail=window.location.hash.match(/^#\/meets\/(\d+)$/);
+  if(detail) return {page:'meet',id:Number(detail[1])};
+  return window.location.hash==='#/meets'?{page:'meets'}:{page:'map'};
+};
 const columnValue=(row:Record<string,string>,...aliases:string[])=>{
   const keys=Object.keys(row);
   for(const alias of aliases){
@@ -25,20 +30,54 @@ function MeetsPage({data}:{data:Data}){
         const location=columnValue(row.v,'Location (City, State)')||
           [columnValue(row.v,'City'),columnValue(row.v,'State')].filter(Boolean).join(', ');
         const date=columnValue(row.v,'Date');
-        return <article key={row.id} className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <div className="flex h-64 items-center justify-center bg-slate-50 p-4 dark:bg-slate-900">
-            {row.logo
-              ? <img src={row.logo} alt={`${name} logo`} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain"/>
-              : <span className="text-sm text-slate-500">No logo available</span>}
-          </div>
-          <div className="space-y-1 p-4">
-            <h3 className="text-lg font-bold">{name}</h3>
-            {location&&<p>{location}</p>}
-            {date&&<p><time dateTime={date}>{date}</time></p>}
-          </div>
-        </article>;
+        return <a key={row.id} href={`#/meets/${row.id}`} className="block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700">
+          <article className="h-full overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm transition hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+            <div className="flex h-64 items-center justify-center bg-slate-50 p-4 dark:bg-slate-900">
+              {row.logo
+                ? <img src={row.logo} alt={`${name} logo`} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain"/>
+                : <span className="text-sm text-slate-500">No logo available</span>}
+            </div>
+            <div className="space-y-1 p-4">
+              <h3 className="text-lg font-bold">{name}</h3>
+              {location&&<p>{location}</p>}
+              {date&&<p><time>{date}</time></p>}
+            </div>
+          </article>
+        </a>;
       })}
     </div>
+  </section>;
+}
+
+function MeetDetailPage({row,data}:{row:Data['rows'][number];data:Data}){
+  const name=columnValue(row.v,'Meet Name')||'Meet details';
+  return <section className="mx-auto max-w-3xl" aria-labelledby="meet-detail-heading">
+    <a href="#/meets" className="mb-4 inline-block text-blue-700 underline dark:text-blue-300">← All meets</a>
+    <article className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      {row.logo&&<div className="flex min-h-64 items-center justify-center bg-slate-50 p-6 dark:bg-slate-900">
+        <img src={row.logo} alt={`${name} logo`} className="max-h-96 max-w-full object-contain"/>
+      </div>}
+      <div className="p-5">
+        <h2 id="meet-detail-heading" className="mb-4 text-3xl font-bold">{name}</h2>
+        <dl className="divide-y divide-slate-200 dark:divide-slate-700">
+          {data.columns.map(column=>{
+            const value=row.v[column.name]?.trim()??'';
+            return <div key={column.name} className="grid gap-1 py-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
+              <dt className="font-semibold">{column.name}</dt>
+              <dd className="break-words whitespace-pre-wrap">
+                {column.logo
+                  ? row.logo
+                    ? <img src={row.logo} alt={`${name} logo`} className="max-h-32 max-w-full object-contain"/>
+                    : value?'Logo image unavailable':'—'
+                  : /^https?:\/\//i.test(value)
+                    ? <a href={value} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline dark:text-blue-300">{value}</a>
+                    : value||'—'}
+              </dd>
+            </div>;
+          })}
+        </dl>
+      </div>
+    </article>
   </section>;
 }
 
@@ -55,15 +94,15 @@ function Field({c,f={},set}:{c:Column;f?:Filter;set:(f?:Filter)=>void}){
 
 function App(){
   const [data,setData]=useState<Data>(),[error,setError]=useState(''),[info,setInfo]=useState('');
-  const [activePage,setActivePage]=useState<Page>(()=>window.location.hash==='#/meets'?'meets':'map');
+  const [route,setRoute]=useState<Route>(readRoute);
   const [filters,setFilters]=useState<Record<string,Filter>>({}),[search,setSearch]=useState('');
   const [sort,setSort]=useState<{c:string;d:number}>(),[page,setPage]=useState(0),[selected,setSelected]=useState<number>();
   const [dark,setDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(()=>{document.documentElement.classList.toggle('dark',dark)},[dark]);
   useEffect(()=>{
-    const syncPage=()=>setActivePage(window.location.hash==='#/meets'?'meets':'map');
-    addEventListener('hashchange',syncPage);
-    return ()=>removeEventListener('hashchange',syncPage);
+    const syncRoute=()=>setRoute(readRoute());
+    addEventListener('hashchange',syncRoute);
+    return ()=>removeEventListener('hashchange',syncRoute);
   },[]);
   const show=(text:string,cache:Cache,label:string)=>{
     try{setData(parse(text,cache));setInfo(label);setError('');setFilters({});setSelected(undefined);setPage(0)}
@@ -86,6 +125,7 @@ function App(){
   const rows=useMemo(()=>data?apply(data,f,q):[],[data,f,q]);
   const sorted=useMemo(()=>sort?[...rows].sort((a,b)=>sort.d*(a.v[sort.c]??'').localeCompare(b.v[sort.c]??'',undefined,{numeric:true})):rows,[rows,sort]);
   if(!data) return <div className="p-6">{error||<div className="h-96 animate-pulse rounded bg-slate-300">Loading meets…</div>}</div>;
+  const detailRow=route.page==='meet'?data.rows.find(meet=>meet.id===route.id):undefined;
   const distinct=(c?:string,s?:string)=>c?new Set(rows.map(r=>r.v[c]+(s?r.v[s]:''))).size:0;
   const pages=Math.max(1,Math.ceil(sorted.length/50)),p=Math.min(page,pages-1);
   const download=()=>{
@@ -96,13 +136,15 @@ function App(){
   return <main className="mx-auto max-w-7xl p-3">
     <header className="flex flex-wrap items-center gap-3"><h1 className="mr-auto text-3xl font-black">USAPL meet map</h1>
       <nav aria-label="Main navigation" className="flex gap-2">
-        <a href="#/map" aria-current={activePage==='map'?'page':undefined} className={`rounded px-3 py-2 ${activePage==='map'?'bg-red-700 text-white':'underline'}`}>Map</a>
-        <a href="#/meets" aria-current={activePage==='meets'?'page':undefined} className={`rounded px-3 py-2 ${activePage==='meets'?'bg-red-700 text-white':'underline'}`}>Meets</a>
+        <a href="#/map" aria-current={route.page==='map'?'page':undefined} className={`rounded px-3 py-2 ${route.page==='map'?'bg-red-700 text-white':'underline'}`}>Map</a>
+        <a href="#/meets" aria-current={route.page!=='map'?'page':undefined} className={`rounded px-3 py-2 ${route.page!=='map'?'bg-red-700 text-white':'underline'}`}>Meets</a>
       </nav><span>{info}</span>
       <label>Preview a CSV <input type="file" accept=".csv" onChange={async e=>{const file=e.target.files?.[0];if(file)show(await file.text(),await getCache(),`Preview of ${file.name} (not published)`)}}/></label>
       <button onClick={()=>setDark(!dark)}>{dark?'Light':'Dark'} mode</button></header>
     {error&&<p role="alert" className="text-red-600">{error}</p>}
-    {activePage==='meets'?<MeetsPage data={data}/>:<>
+    {route.page==='meet'
+      ? detailRow?<MeetDetailPage row={detailRow} data={data}/>:<section><p>Meet not found.</p><a href="#/meets" className="text-blue-700 underline dark:text-blue-300">Return to meets</a></section>
+      :route.page==='meets'?<MeetsPage data={data}/>:<>
     <p className="my-3 flex flex-wrap gap-6 border-y-4 border-red-700 py-2">{([['Total',data.rows.length],['Shown',rows.length],['States',distinct(data.state)],['Cities',distinct(data.city,data.state)],['On map',rows.filter(r=>r.pos).length]] as const).map(([k,v])=><span key={k}><b className="text-2xl">{v}</b> {k}</span>)}</p>
     {data.warnings.length>0&&<details><summary>{data.warnings.length} data warnings</summary><pre className="max-h-40 overflow-auto">{data.warnings.slice(0,200).join('\n')}</pre></details>}
     <div className="grid gap-3 md:grid-cols-[16rem_minmax(0,1fr)]">

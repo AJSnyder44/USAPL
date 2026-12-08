@@ -11,7 +11,7 @@
 2. In GitHub, open `public/data`, choose Add file > Upload files, and commit.
 3. The site redeploys on its own. "Preview a CSV" on the site checks a file before you commit it.
 
-Use the **Meets** navigation link to view all meets as cards with a large logo, name, location and date. The **Map** page retains the searchable map and table.
+Use the **Meets** navigation link to view all meets as cards with a large logo, name, location and date. Select a card to open a detail page with every CSV field for that meet; web links open in a new tab. Use **All meets** to return to the cards. The **Map** page retains the searchable map and table.
 
 ## Code updates
 Commit to `main`; the same workflow runs.
